@@ -1,0 +1,1 @@
+{"dependencies":{"@tauri-apps/api":"^2"},"devDependencies":{"@tauri-apps/cli":"^2","astro":"^5"},"name":"tauri-hello-world","private":true,"scripts":{"build":"astro build","dev":"astro dev","icons:restore":"bash scripts/restore-icons.sh","preview":"astro preview","tauri":"tauri"},"type":"module","version":"0.1.0"}

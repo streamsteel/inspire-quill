@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.astro/
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# 二进制图标不进仓库，只留 base64 文本版 src-tauri/icons/icon.png.b64
+# 本地和 CI 都用 scripts/restore-icons.sh 还原
+src-tauri/icons/*.png
+src-tauri/icons/*.icns
+src-tauri/icons/*.ico
+!src-tauri/icons/*.b64
+
+# 系统文件
+.DS_Store
+Thumbs.db
