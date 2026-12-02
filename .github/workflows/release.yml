@@ -1,0 +1,90 @@
+name: Release
+
+# 手动发版：Actions -> Release -> Run workflow，填版本号 vX.Y.Z。
+# 全流程：校验版本 -> 生成 Changelog -> 更新 CHANGELOG.md 并提交
+#        -> 打 tag -> 编译 macOS Apple Silicon .dmg -> 建 GitHub Release。
+# 每次发版的 Changelog 都从上一个 tag 到这次的提交自动生成。
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 v0.1.0（必须以 v 开头）"
+        required: true
+        default: "v0.1.0"
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Validate version and tag
+        run: |
+          VERSION="${{ inputs.version }}"
+          if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "bad version: $VERSION (expected v<major>.<minor>.<patch>)" >&2
+            exit 1
+          fi
+          if git rev-parse "$VERSION" >/dev/null 2>&1; then
+            echo "tag already exists: $VERSION" >&2
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore icons
+        run: |
+          chmod +x scripts/restore-icons.sh
+          ./scripts/restore-icons.sh
+
+      - name: Generate changelog
+        run: |
+          PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          python3 scripts/generate-changelog.py --version "$VERSION" --prev-tag "$PREV_TAG"
+          echo "--- release-notes.md ---"
+          cat release-notes.md
+          echo "--- CHANGELOG.md (head) ---"
+          head -40 CHANGELOG.md
+
+      - name: Commit CHANGELOG.md and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(release): $VERSION"
+          git push origin HEAD:main
+          git tag "$VERSION"
+          git push origin "$VERSION"
+
+      - name: Build Tauri app (Apple Silicon .dmg)
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --target aarch64-apple-darwin --bundles dmg
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          name: ${{ inputs.version }}
+          body_path: release-notes.md
+          files: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          draft: false
+          prerelease: false
